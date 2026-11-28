@@ -1,6 +1,7 @@
 {
   "pair": {
     "device_name": "SATS-medlem",
+    "device_name_for": "SATS – __name__",
     "invalid_credentials": "SATS godkände inte medlemsnummer/e-post och lösenord. Kontrollera dem i SATS-appen och försök igen.",
     "rate_limited": "SATS nekar inloggningar tillfälligt (för många försök). Vänta några minuter och försök igen.",
     "unreachable": "Kunde inte nå SATS. Kontrollera Homeys internetanslutning och försök igen.",

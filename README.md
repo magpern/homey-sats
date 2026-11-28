@@ -117,7 +117,9 @@ The app isn't in the Homey App Store. Install it on your own Homey Pro with the 
 2. Log in with that member's **SATS member id or e-mail** and **SATS password**, the same ones
    used in the SATS app. The login is checked against SATS right away, and a wrong password
    shows an error.
-3. Add the device and give it a name you'll recognise.
+3. Add the device. It's named after the member's first name from the SATS login, for example
+   *SATS – Alex*. Everyone who shares the Homey sees all devices, so the name shows whose classes
+   these are. Rename it if you like.
 4. Repeat for every member in the household.
 
 **Changed your SATS password, or the device says the session expired?** Open the device →
