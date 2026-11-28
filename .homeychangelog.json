@@ -6,5 +6,9 @@
   "1.0.1": {
     "en": "New App Store description with home automation examples.",
     "sv": "Ny beskrivning i App Store med exempel på hemautomation."
+  },
+  "1.0.2": {
+    "en": "Devices are named after the member, and the description says that everyone on the same Homey can see your bookings.",
+    "sv": "Enheter får medlemmens namn, och beskrivningen säger att alla på samma Homey kan se dina bokningar."
   }
 }

@@ -10,6 +10,10 @@ an hour before a morning class, but only if you're home and the class is near ho
 > working until it's updated. Use it only with your own SATS account, at your own risk.
 > Login and the bookings call were verified against the live API on 2026-11-27; a few details
 > are still unverified. See [docs/sats-api.md](docs/sats-api.md).
+>
+> **Everyone on the same Homey sees your bookings.** Homey shows every device to all its users
+> and has no way to hide one from another user, so this isn't something the app can change.
+> Only add your SATS account to a Homey you share with family or friends you trust.
 
 ## Features
 
