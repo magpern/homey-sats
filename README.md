@@ -10,6 +10,10 @@ an hour before a morning class, but only if you're home and the class is near ho
 > working until it's updated. Use it only with your own SATS account, at your own risk.
 > Login and the bookings call were verified against the live API on 2026-11-27; a few details
 > are still unverified. See [docs/sats-api.md](docs/sats-api.md).
+>
+> **Everyone on the same Homey sees your bookings.** Homey shows every device to all its users
+> and has no way to hide one from another user, so this isn't something the app can change.
+> Only add your SATS account to a Homey you share with family or friends you trust.
 
 ## Features
 
@@ -117,7 +121,9 @@ The app isn't in the Homey App Store. Install it on your own Homey Pro with the 
 2. Log in with that member's **SATS member id or e-mail** and **SATS password**, the same ones
    used in the SATS app. The login is checked against SATS right away, and a wrong password
    shows an error.
-3. Add the device and give it a name you'll recognise.
+3. Add the device. It's named after the member's first name from the SATS login, for example
+   *SATS – Alex*. Everyone who shares the Homey sees all devices, so the name shows whose classes
+   these are. Rename it if you like.
 4. Repeat for every member in the household.
 
 **Changed your SATS password, or the device says the session expired?** Open the device →
