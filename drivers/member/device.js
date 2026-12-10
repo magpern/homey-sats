@@ -34,6 +34,7 @@ class MemberDevice extends Homey.Device {
       getTimeZone: () => this.homey.clock.getTimezone(),
       getHome: () => this.homey.app.getHomeLocation(),
       geocoder: this.homey.app.geocoder,
+      developmentDiagnostics: Homey.env.SATS_DEVELOPMENT_DIAGNOSTICS === '1',
       events: {
         onStart: (tokens, state) => driver.startsCard.trigger(this, tokens, state),
         onEnd: (tokens, state) => driver.endsCard.trigger(this, tokens, state),
