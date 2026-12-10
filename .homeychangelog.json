@@ -1,4 +1,8 @@
 {
+  "1.0.1": {
+    "en": "Updated app, member and widget artwork, refreshed the app description, and made API diagnostics opt-in for development.",
+    "sv": "Uppdaterade bilder för appen, medlemmar och widgeten, förnyade appbeskrivningen och gjorde API-diagnostik valbar för utveckling."
+  },
   "1.0.0": {
     "en": "First test release: booked classes, waiting list, instructor changes and Flow cards.",
     "sv": "Första testversionen: bokade pass, väntelista, byte av instruktör och flödeskort."
