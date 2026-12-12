@@ -83,7 +83,11 @@ class MemberDriver extends Homey.Driver {
       this.log(`Pairing: list_devices (logged in: ${account ? 'yes' : 'no'})`);
       if (!account) throw new Error(this.homey.__('pair.not_logged_in'));
       return [{
-        name: this.homey.__('pair.device_name'),
+        // Named after the member whose SATS account it is, so everyone on the Homey
+        // can tell whose classes these are. The user can still rename it.
+        name: account.firstName
+          ? this.homey.__('pair.device_name_for', { name: account.firstName })
+          : this.homey.__('pair.device_name'),
         data: { id: account.memberKey || crypto.randomBytes(12).toString('hex') },
         store: { refreshToken: account.refreshToken, idFromMember: Boolean(account.memberKey) },
       }];

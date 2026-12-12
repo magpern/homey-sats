@@ -54,6 +54,17 @@ test('login uses the Keycloak password grant with the member-app client id', asy
   assert.match(account.memberKey, /^[0-9a-f]{24}$/, 'opaque hash, not the raw SATS id');
   assert.ok(!account.memberKey.includes('999999'));
   assert.deepEqual(client.saved, ['fake-refresh-R1'], 'refresh token handed over for the device store');
+  assert.equal(account.firstName, 'Alex', 'first name for the suggested device name');
+});
+
+test('firstName falls back to the first word of name, or null when the token has neither', () => {
+  const client = makeClient(fakeTransport(() => ({ status: 500 })));
+  client._tokens = { claims: { name: '  Sam Example ' } };
+  assert.equal(client.firstName(), 'Sam');
+  client._tokens = { claims: { given_name: 'Robin Lee' } };
+  assert.equal(client.firstName(), 'Robin');
+  client._tokens = { claims: {} };
+  assert.equal(client.firstName(), null);
 });
 
 test('login retries without offline_access if the client may not use that scope', async () => {
