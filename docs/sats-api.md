@@ -23,7 +23,7 @@ Research date: 2026-11-27. Live verification: 2026-11-27 (one Swedish member acc
 | S4 | SATS Android app `com.healthfitnessnordic.gxbooking`, version 2026.10.22 (build 5262), signing certificate O=Health & Fitness Nordic | Token request parameters, API base URL, upcoming-workouts path. The APK was the publicly distributed build from a public mirror; its v2/v3 signature was checked. Only strings and DTO names were inspected statically. The app was never run. The inspection stopped before every detail was resolved (see *Open questions*) |
 | S5 | Unauthenticated `GET`s to `https://api.sats.com/sats-mab-api/...` | Base URL is live; auth is enforced before routing |
 | S6 | Open-source clients on GitHub: `lindmik/sats-api` (2016), `lindmik/android-sats-api` (2017), `eripe970/sats-auto-booking` (2014, empty) | Only a legacy, unauthenticated class-schedule API, now gone |
-| S7 | This Homey app run live with the account holder's own login (2026-11-27): the one-off diagnostics sweep (`SatsClient.diagnose()`, about 100 GETs) and the bookings poll, which logs the response's key names once per app start | Login, token scope and claim names, the real bookings path and response shape, waiting-list state and position |
+| S7 | This Homey app run live with the account holder's own login (2026-11-27): the one-off diagnostics sweep (`SatsClient.diagnose()`, about 100 GETs) and the bookings poll. Response metadata and the sweep now require an explicit development opt-in | Login, token scope and claim names, the real bookings path and response shape, waiting-list state and position |
 
 ## Authentication
 
@@ -230,8 +230,32 @@ Still open:
 ## How to verify (for whoever runs the app with a real account)
 
 1. Install the app (see README) and pair a *SATS member* device with your own account. A failed login shows up in the pairing view.
-2. Run it in development mode with `homey app run` and watch the log. It reports counts, HTTP status codes, error codes, JSON key names and booking-state enums only, never the password, tokens or response values.
-3. The device shows the state: the next class on the tile, a warning with the last error (e.g. *endpoint not found* plus HTTP status), or *unavailable* when the session expired. If the bookings path stops working, the app runs the diagnostics sweep once per app start and logs one line per non-404 path with its key names.
+2. Run it in development mode with `homey app run` and watch the log. Normal operation reports counts, HTTP status codes, error codes and booking-state counts, never the password, tokens or response bodies.
+3. The device shows the state: the next class on the tile, a warning with the last error (e.g. *endpoint not found* plus HTTP status), or *unavailable* when the session expired. If the bookings path stops working, normal operation backs off without probing unrelated endpoints.
 4. If you capture traffic from your own phone to investigate an API change, save captures under `captures/`. That folder is in `.gitignore`. Redact before sharing anything: captures contain your tokens and personal data. Never commit them.
 
 Please contribute findings (shape, segment, headers) as **redacted** descriptions or invented examples, never as real captured responses.
+
+### Optional development diagnostics
+
+Endpoint probing and response-metadata logging are disabled by default. To
+investigate an API change on your own development Homey, add the following flag
+to the checkout's ignored `env.json` (preserve any existing settings):
+
+```json
+{
+  "SATS_DEVELOPMENT_DIAGNOSTICS": "1"
+}
+```
+
+Restart with `homey app run`. The Homey SDK exposes the flag through `Homey.env`.
+Only the exact string `"1"` enables it. With this opt-in, a missing bookings
+endpoint runs the historical sweep once per member per app start, potentially
+making about 100 additional GET requests. It logs masked paths, HTTP status
+codes and key names for non-404 responses; successful polling also logs response
+key names and time-format metadata once. Personal response values and tokens
+are never logged. Direct callers of `SatsClient.diagnose()` must separately pass
+the constructor option `developmentDiagnostics: true`.
+
+Remove the flag and restart after investigating. Keep it absent when publishing:
+the Homey CLI can upload `env.json` values separately from the app source.

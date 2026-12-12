@@ -4,8 +4,8 @@
     "sv": "Första testversionen: bokade pass, väntelista, byte av instruktör och flödeskort."
   },
   "1.0.1": {
-    "en": "New App Store description with home automation examples.",
-    "sv": "Ny beskrivning i App Store med exempel på hemautomation."
+    "en": "Updated app, member and widget artwork, refreshed the app description, and made API diagnostics opt-in for development.",
+    "sv": "Uppdaterade bilder för appen, medlemmar och widgeten, förnyade appbeskrivningen och gjorde API-diagnostik valbar för utveckling."
   },
   "1.0.2": {
     "en": "Devices are named after the member, and the description says that everyone on the same Homey can see your bookings.",

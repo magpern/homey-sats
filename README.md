@@ -64,7 +64,7 @@ status (*Booked*, *Waiting list #N*, *Cancelled*). Classes further from home tha
 distance (default 10 km) get an *Away* badge. It updates as soon as bookings change, and every
 5 minutes as time passes. It's built for a wall tablet: large type, no hover-only information.
 
-![Widget preview with invented data](widgets/sats_classes/preview-light.png)
+![Conceptual preview of the SATS classes widget](widgets/sats_classes/preview-light.png)
 
 **Timeline:** *moved to booked*, *waiting-list position changed*, *instructor changed* and *class cancelled* are also
 posted to the Homey timeline. Turn this off under *Apps → SATS (unofficial) → Configure app*.

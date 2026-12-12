@@ -27,6 +27,7 @@ function osloGeocoder() {
 
 function makeMember({
   fixture, clock, geocoder = null, store = { refreshToken: 'stored-refresh' }, handler, home = STOCKHOLM_HOME, offsets = [60],
+  developmentDiagnostics = false,
 }) {
   const transport = fakeTransport(handler || ((call) => (call.url === TOKEN_URL
     ? { status: 200, body: tokenResponse() }
@@ -43,6 +44,7 @@ function makeMember({
     getTimeZone: () => TZ,
     getHome: () => home,
     geocoder,
+    developmentDiagnostics,
     events: { onStart: fire('start'), onEnd: fire('end'), onCancelled: fire('cancelled') },
     getStartOffsets: async () => offsets,
     onStatus: (s) => statuses.push(s),
@@ -237,11 +239,47 @@ test('logs and status never contain tokens, class names, centres or response dat
   }
 });
 
-test('endpoint not found runs diagnostics once and logs no personal data', async () => {
+test('ordinary polling logs no response metadata and makes only the bookings request', async () => {
+  const clock = at('2026-11-30T05:00:00+01:00');
+  const a = makeMember({ fixture: 'upcoming-workouts.json', clock });
+  await a.service.refresh();
+  assert.equal(a.statuses.at(-1).state, 'ok');
+  assert.deepEqual(a.transport.calls.filter((c) => c.url !== TOKEN_URL).map((c) => c.url), [
+    'https://api.sats.com/sats-mab-api/profile/v2/999999/upcoming-workouts',
+  ]);
+  assert.ok(!a.logs.some((l) => /Bookings response keys:|Bookings time formats:|Diagnostics:/.test(l)));
+});
+
+test('endpoint not found never probes by default and continues backing off', async () => {
+  const clock = at('2026-11-30T05:00:00+01:00');
+  for (const developmentDiagnostics of [undefined, false, 'true', '1']) {
+    const a = makeMember({
+      fixture: null, clock, developmentDiagnostics,
+      handler: (call) => (call.url === TOKEN_URL
+        ? { status: 200, body: tokenResponse() }
+        : { status: 404, body: {} }),
+    });
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await assert.rejects(a.service.refresh(), /No upcoming-workouts endpoint/);
+      assert.equal(a.statuses.at(-1).state, 'error');
+      assert.equal(a.statuses.at(-1).code, 'ENDPOINT_NOT_FOUND');
+      assert.equal(a.timers.timeouts().length, 1);
+      assert.equal(a.timers.timeouts()[0].ms, nextDelay(attempt, {}, () => 0.5));
+    }
+    assert.deepEqual(a.transport.calls.filter((c) => c.url !== TOKEN_URL).map((c) => c.url), [
+      'https://api.sats.com/sats-mab-api/profile/v2/999999/upcoming-workouts',
+      'https://api.sats.com/sats-mab-api/profile/v2/999999/upcoming-workouts',
+    ]);
+    assert.ok(!a.logs.some((l) => l.startsWith('Diagnostics:')));
+  }
+});
+
+test('explicit development opt-in runs diagnostics once and logs no personal data', async () => {
   const clock = at('2026-11-30T05:00:00+01:00');
   const a = makeMember({
     fixture: null,
     clock,
+    developmentDiagnostics: true,
     handler: (call) => {
       if (call.url === TOKEN_URL) return { status: 200, body: tokenResponse() };
       if (call.url.endsWith('/v2/booking-landing-page')) return { status: 200, body: { firstName: 'Invented Person' } };
@@ -260,5 +298,5 @@ test('endpoint not found runs diagnostics once and logs no personal data', async
   const before = a.transport.calls.length;
   await assert.rejects(a.service.refresh());
   const apiCalls = a.transport.calls.slice(before).filter((c) => c.url !== TOKEN_URL).length;
-  assert.ok(apiCalls <= 9, `second failure does not re-run diagnostics (${apiCalls} API calls)`);
+  assert.equal(apiCalls, 1, 'second failure makes only the normal bookings request');
 });

@@ -261,7 +261,16 @@ test('shapeOf shows booking-state enums but no values in lists about other booki
   }
 });
 
-test('diagnostics sweep prefixes, report status codes and shapes, and mask member ids', async () => {
+test('diagnostics reject without any network calls unless explicitly enabled', async () => {
+  for (const developmentDiagnostics of [undefined, false, 'true', '1']) {
+    const transport = fakeTransport(() => { throw new Error('Unexpected request'); });
+    const client = makeClient(transport, { refreshToken: 'r0', developmentDiagnostics });
+    await assert.rejects(client.diagnose(), (err) => err.code === 'DIAGNOSTICS_DISABLED');
+    assert.equal(transport.calls.length, 0, 'disabled diagnostics do not even refresh the access token');
+  }
+});
+
+test('opt-in diagnostics sweep prefixes, report status codes and shapes, and mask member ids', async () => {
   const transport = fakeTransport((call) => {
     if (call.url === TOKEN_URL) return { status: 200, body: tokenResponse() };
     if (call.url.endsWith('/v2/booking-landing-page')) {
@@ -270,7 +279,7 @@ test('diagnostics sweep prefixes, report status codes and shapes, and mask membe
     if (call.url.endsWith('/profile/v2/999999/upcoming-workouts')) return { status: 200, body: { upcoming: [{ name: 'Strength 45', type: 'upcoming-group-exercise' }] } };
     return { status: 404, body: { message: 'Not found' } };
   });
-  const client = makeClient(transport, { refreshToken: 'r0' });
+  const client = makeClient(transport, { refreshToken: 'r0', developmentDiagnostics: true });
   const report = await client.diagnose();
   const text = JSON.stringify(report);
   assert.ok(report.claimNames.includes('exerpMemberId'));
