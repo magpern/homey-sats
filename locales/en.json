@@ -1,6 +1,7 @@
 {
   "pair": {
     "device_name": "SATS member",
+    "device_name_for": "SATS – __name__",
     "invalid_credentials": "SATS did not accept this member id/e-mail and password. Check them in the SATS app and try again.",
     "rate_limited": "SATS is temporarily refusing logins (too many attempts). Wait a few minutes and try again.",
     "unreachable": "Could not reach SATS. Check Homey's internet connection and try again.",

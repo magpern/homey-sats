@@ -26,7 +26,9 @@ function tokenResponse({ access = 'A1', refresh = 'R1', expiresIn = 300 } = {}) 
   return {
     ...base,
     expires_in: expiresIn,
-    access_token: fakeJwt({ sub: 'user-0000-test', exerpMemberId: '999999', marker: access }),
+    access_token: fakeJwt({
+      sub: 'user-0000-test', exerpMemberId: '999999', given_name: 'Alex', name: 'Alex Example', marker: access,
+    }),
     refresh_token: `fake-refresh-${refresh}`,
   };
 }
