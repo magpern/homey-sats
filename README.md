@@ -73,10 +73,17 @@ posted to the Homey timeline. Turn this off under *Apps → SATS (unofficial) �
 with ±10 % jitter. On errors the app retries after 2, 4, 8 … minutes, up to 4 hours between tries.
 Waiting-list places and self-planned workouts never fire triggers.
 
-## Install (from a Mac)
+## Install from the Homey App Store
 
 Requires a Homey Pro on firmware **12.3 or later** (needed for dashboard widgets).
-The app isn't in the Homey App Store. Install it on your own Homey Pro with the Homey CLI:
+
+1. Open [SATS (unofficial) in the Homey App Store](https://homey.app/en-us/app/com.github.magpern.sats/).
+2. Select **Install** and choose your Homey Pro.
+3. Follow the [member setup instructions](#add-a-sats-member) below.
+
+## Developer installation (from a Mac)
+
+To install a local checkout for development or testing, use the Homey CLI:
 
 1. Install Node.js LTS if you don't have it (for example from <https://nodejs.org> or with Homebrew):
 
