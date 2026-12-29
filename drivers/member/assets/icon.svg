@@ -1,11 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="960" viewBox="0 0 960 960">
-  <!-- Generic icon: a dumbbell with a clock. Not the SATS logo. -->
+  <!-- A member profile, distinct from the app's class calendar. -->
   <g fill="none" stroke="#000" stroke-width="48" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="640" cy="640" r="220"/>
-    <path d="M640 520v130l80 60"/>
-    <path d="M140 300h420"/>
-    <rect x="100" y="180" width="80" height="240" rx="24"/>
-    <rect x="520" y="180" width="80" height="240" rx="24"/>
-    <path d="M60 240v120M640 240v120"/>
+    <circle cx="480" cy="264" r="192"/>
+    <path d="M96 888V768c0-159 172-264 384-264s384 105 384 264v120Z"/>
   </g>
 </svg>
