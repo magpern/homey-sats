@@ -24,6 +24,7 @@ Research date: 2026-11-27. Live verification: 2026-11-27 (one Swedish member acc
 | S5 | Unauthenticated `GET`s to `https://api.sats.com/sats-mab-api/...` | Base URL is live; auth is enforced before routing |
 | S6 | Open-source clients on GitHub: `lindmik/sats-api` (2016), `lindmik/android-sats-api` (2017), `eripe970/sats-auto-booking` (2014, empty) | Only a legacy, unauthenticated class-schedule API, now gone |
 | S7 | This Homey app run live with the account holder's own login (2026-11-27): the one-off diagnostics sweep (`SatsClient.diagnose()`, about 100 GETs) and the bookings poll, which logs the response's key names once per app start | Login, token scope and claim names, the real bookings path and response shape, waiting-list state and position |
+| S8 | SATS Android app `com.healthfitnessnordic.gxbooking`, version 2026.12.16 (build 5265). The APK was pulled directly with `adb pull` from the base.apk of a real, legitimately-installed copy on a user's own phone, then decompiled with `jadx` (Kotlin/Java sources + resources). The app was never run; only static source, string and manifest inspection | Booking-restriction/no-show DTOs, booking-rule display model, check-in routes, Android App Functions metadata. Superseded S4's version and closed several of its open questions about the restriction/limit machinery specifically (see *Active-bookings limit and proximity override*) |
 
 ## Authentication
 
@@ -183,6 +184,55 @@ Transitions are detected by comparing two polls, matched on booking id + start t
 - position changed, both known: *position changed*
 - booked or waiting list → marked cancelled: *class cancelled*, `cancelled_by = SATS`
 - booked or waiting list → gone: *class cancelled*, `cancelled_by = unknown`
+
+### Active-bookings limit and proximity override
+
+A member asked whether the app's booking API has a client-side override switch for
+the "maximum 6 upcoming classes, but a 7th becomes bookable once you're near the
+club" behaviour some members observe. This was investigated by decompiling the
+member app itself (S8) and reading every booking-related class, DTO and string.
+
+**Finding: no such switch, flag, constant or geofence/proximity check exists in the
+Android app's own code.** From app (S8):
+
+- The only client-visible "restriction" machinery is `GET /booking-restrictions`
+  (DTO family `com.sats.data.booking.restrictions.remote.dtos.*` and
+  `com.sats.data.groupexercises.remote.dtos.GxBookingRestrictionInfoDto`), and it is
+  about **missed-class (no-show) penalties**, not a concurrent-bookings cap:
+  - `GxBookingRestrictionInfoDto.Limit.Content`: `missedClassCount`, `missedClassLimit`,
+    `restrictedUntil`, `periodStart`, `periodEnd` — "you've missed N of M allowed, so
+    you're blocked from booking until `restrictedUntil`".
+  - `GxBookingRestrictionInfoDto.Simple.Content` / `.Fee.Content`: just `title` and,
+    for the fee variant, `formattedFeeAmount` — plain server-supplied display text.
+  - `BookingRuleDto` (from `RestrictionInfoResultDto { info, rules }`) is literally
+    `{ iconName, text }` — a bulleted rules list the server renders; the client has
+    no logic tied to its content, it just displays it.
+  - `GxBookingInfoDto` (`capacity`, `bookedCount`, `waitingListCount`, `bookingState`)
+    is per-**class** seat counting, not a per-**member** concurrent-bookings count.
+  - `MessageDto` / `Message.MessageType` (`Info`, `DigitalTicket`, `UnbookRule`,
+    `WhatToBring`, `Unknown`) are booking-confirmation display messages, unrelated.
+- No string, class, field or DTO anywhere in the app mentions geofencing, proximity,
+  distance-to-club, latitude/longitude tied to a booking decision, "override",
+  "exception", or a numeric concurrent-booking limit (searched for
+  `maxBooking*`, `bookingLimit`, `activeBooking*`, `geofence`, `proximity`,
+  `nearby`, `distanceTo`, `override`-plus-booking, and the literal constant forms a
+  limit like that would need).
+- The club-presence feature that does exist, `com.sats.features.checkin.api.CheckInRoutes`
+  (`QrCode`, `GxTickets{ticketId}`), is the **turnstile/QR entry check-in**, unrelated
+  to booking eligibility in any code path found.
+- `GET`/`POST` booking calls (`/v3/group-exercises`, `/booking/v3/gx`,
+  `/booking/v3/gx/filters`, `/group-exercises/participation`) build their request
+  from a path + (for the ones inspected) no body field resembling an override;
+  there's no request DTO carrying a location or an override flag.
+
+**Conclusion (from app, S8):** the "6 bookings, 7th near the club" rule is not
+implemented, flagged, or switchable in the Android client. If real, it is enforced
+entirely **server-side** (most likely in the Exerp booking backend behind
+`api.sats.com/sats-mab-api`), and the client would only ever see its *effect* — a
+successful booking, or a `booking-restrictions` rule/limit DTO explaining a block —
+never a parameter it could set to request the exception. This can't be fully ruled
+out without an authenticated capture of a real booking attempt made from inside
+vs. outside proximity of a club, which is **unverified**.
 
 ### Centre location (for "within N km of home")
 
