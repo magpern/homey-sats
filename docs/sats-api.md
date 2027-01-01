@@ -26,6 +26,7 @@ Research date: 2026-11-27. Live verification: 2026-11-27 (one Swedish member acc
 | S7 | This Homey app run live with the account holder's own login (2026-11-27): the one-off diagnostics sweep (`SatsClient.diagnose()`, about 100 GETs) and the bookings poll. Response metadata and the sweep now require an explicit development opt-in | Login, token scope and claim names, the real bookings path and response shape, waiting-list state and position |
 | S8 | SATS Android app `com.healthfitnessnordic.gxbooking`, version 2026.12.16 (build 5265). The APK was pulled directly with `adb pull` from the base.apk of a real, legitimately-installed copy on a user's own phone, then decompiled with `jadx` (Kotlin/Java sources + resources). The app was never run; only static source, string and manifest inspection | Booking-restriction/no-show DTOs, booking-rule display model, check-in routes, Android App Functions metadata. Superseded S4's version and closed several of its open questions about the restriction/limit machinery specifically (see *Active-bookings limit and proximity override*) |
 | S9 | Further static inspection of the S8 decompile, this time of the "completed workouts" and "group-exercise search" feature classes and DTOs (none of these were exercised against the live API) | Workout-history DTOs and routes (past attended classes), and the class-search-by-day DTOs/filters used when booking a class for a chosen club and date — see *Workout history* and *Class search by day and club* below |
+| S10 | The real SATS Android app run live with the account holder's own login, its HTTPS traffic captured via an on-device proxy (mitmproxy) on the account holder's own phone and account. Only endpoint paths, query/field names and response *shapes* were recorded here; no personal values, tokens, member ids or bodies are reproduced | The real REST paths and response shapes for the completed-activities (workout history) list and the per-event training detail, and the confirmed class-search path — closing the "not found" gaps S9 left (see *Workout history* and *Class search by day and club*) |
 
 ## Authentication
 
@@ -265,12 +266,66 @@ page back through the member's own attendance history:
   `MyStatistics`, `ChangeStreakGoal`) is probably aggregated stats/streaks built
   on top of this.
 
-**Not found:** the literal REST path (e.g. `/completed-workouts?memberId=...`).
-Unlike `upcoming-workouts`, these route classes didn't yield a plain
-concatenated URL string, so the exact path and query/body shape are
-**unverified**. `scripts/sats-probe.js history` tries several plausible
-candidates against the live API with a real token and reports what each
-returns; see its header comment for the list.
+The static route names were obfuscated and never yielded a concatenated URL, so
+the literal REST path was **unverified** from the app alone — `completed-activities`
+is not a string that appears in the decompile. It was then found by capturing live
+traffic (S10):
+
+```http
+GET https://api.sats.com/sats-mab-api/profile/{memberId}/completed-activities?page=0&pageSize=20
+Authorization: Bearer <access_token>
+```
+
+**Observed (live)** (S10):
+
+- **The `{memberId}` here is the login member id** (the value typed at login, the
+  `memberId`/`sub`-style id), **not** the numeric `externalId` used in the
+  `/profile/v2/{externalId}/upcoming-workouts` path. The two coexist: a completed
+  activity carries both `memberId` (login id) and `externalMemberId` (the numeric one).
+- `pageSize=20`, zero-based `page`. The app pages until it has enough.
+- Response body:
+  `{ items: [ { type, contents: {...} } ], currentPage, pageSize, numberOfPages }`.
+  - `type` seen: `"CompletedTraining"`.
+  - `contents`: `{ id, groupExerciseTypeId, type ("GroupExercise"), title, location,
+    mainImageUrl, startDateTime (offset ISO-8601), zonedStartDateTime { timeZone, dateTime },
+    attendees: [ { memberId, memberFullname, memberPhotoUrl, eventId, commentCount, reactions } ] }`.
+  - **`location` is a plain centre name** (e.g. `"Alvik"`); **no duration field here.**
+  - `id` is the event id used by the detail call below.
+- The offset in `startDateTime` is not always the centre's real offset (one class in
+  the capture carried `+00:00` where the club is `+01:00`); treat `zonedStartDateTime`
+  as authoritative and expect occasional SATS-side offset quirks.
+
+**Per-event detail (has the duration).** Tapping a past class fires:
+
+```http
+GET https://api.sats.com/sats-mab-api/social-feed/trainingevents/{eventId}
+Authorization: Bearer <access_token>
+```
+
+**Observed (live)** (S10). Response is a flat object:
+`{ id, memberId, externalMemberId, bookingId, activityName, activityId, activityGroupId,
+duration (minutes, number), commentCount, distance, instructor, instructorId,
+center { name, id, country, isCorporateCenter }, startTime, endTime, date, reactions,
+followingBookings [ { status, eventData { activityDisplayName, duration, startTime,
+endTime, center, instructor }, memberId, externalMemberId, fullName, ... } ], isPrivate,
+timestamps { created, updated }, activityDisplayName, groupExerciseTypeId, imageUrl,
+imageUrlCdn, brand, eventType, eventStatus, source, collapseKey, trackedMetrics {
+source, device, maxHeartRate, averageHeartRate, activeKilocalories, activityTypeId,
+activityTypeName, samples, hasRouteData } }`.
+
+- `duration` (minutes) and `startTime`/`endTime` give the class length — the field the
+  history list lacks. `trackedMetrics` carries HR/calorie data synced from a paired
+  wearable (absent if none). `followingBookings` lists friends/family who attended the
+  same class, so it is other-member data — handle with the same care as the waiting-list
+  sources above.
+- `sats://completed-workouts/{workoutId}` is the matching deep link (from app, S9).
+
+There is also a companion comments endpoint seen in the capture,
+`GET /social-feed/trainingevents/{eventId}/comments` (S10), not needed for schedule/length.
+
+`scripts/sats-probe.js history` still tries the old static-guess paths (all 404 live)
+and then surfaces what it finds; update it to hit `completed-activities` directly if it
+is ever wired into the app.
 
 ### Class search by day and club
 
@@ -293,9 +348,42 @@ when booking, not their own bookings. From app (S9):
   — conveniently, `clubName` is a plain string on every result, so "classes at
   Alvik" doesn't require resolving a club id first.
 
-**Not found:** the literal REST path either (the known base `/v2/group-exercise-search`,
-from S4, is the best guess, but the exact path/suffix for a by-day POST is
-**unverified**). `scripts/sats-probe.js schedule` tries several candidates.
+The static guess `/v2/group-exercise-search` was wrong. The real path, found by live
+capture (S10), is:
+
+```http
+POST https://api.sats.com/sats-mab-api/booking/v3/gx/search
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "filters": { "clubs": [...], "classesAndCategories": [...], "timeOfDay": [],
+  "instructors": [], "intensity": [], "duration": [], "isChildCareOpen": false,
+  "suitableForBeginners": false }, "day": "<yyyy-mm-dd>", "pagination": { "page": 0, "pageSize": 200 } }
+```
+
+**Observed (live)** (S10), with two important caveats for a *historical* schedule:
+
+- **It is forward-only.** A `day` in the past is ignored; the server always returns a
+  rolling window starting *today* (observed: a request for a past date came back with
+  ~3 weeks from the current day). So this endpoint **cannot** retrieve the schedule of a
+  day that has already passed — use *Workout history* above for classes actually attended.
+- Response shape is **not** the `GxSearchResultsForDayDto` list S9's DTOs suggested but a
+  **date-keyed map**: `{ currentFilters, results: { "<yyyy-mm-dd>": { results: [ {...} ],
+  pagination { pageSize, currentPage, numberOfPages } } }, quickFilters }`. Each class:
+  `{ id, name, startTime { timeZone, dateTime }, durationInMinutes, clubName,
+  instructorName, bookingInfo { capacity, bookedCount, waitingListCount, bookingState
+  { type, content } }, friendBookings }`.
+- Each date bucket is capped at `pageSize=20` server-side regardless of the requested
+  `pageSize`, and paged via the per-bucket `pagination`.
+- `clubName` is a plain string on every result, so filtering "classes at Alvik" works
+  without a club id. For a server-side club filter, ids come from
+  `GET /booking/v3/gx/filters` (from app, S4) — `FilterOverviewDto.clubs` is
+  `ClubFiltersDto { highlightedClubs, denmark, finland, norway, sweden }`, each a
+  `ClubFilterSectionDto { title, items: [ ClubFilterDto { id, displayName, isFavorite } ] }`.
+
+`scripts/sats-probe.js schedule` posts to this path, optionally resolves a club id from
+`/booking/v3/gx/filters`, flattens the date-keyed response, and warns when the server
+returns dates other than the one requested (the forward-only behaviour).
 
 ### Other paths seen in the app (S4, not used)
 
@@ -311,6 +399,16 @@ Results of the live diagnostics sweep (GET only, member token, 2026-11-27), stat
 | `/profile/v2/{se,sats,me,sub}/upcoming-workouts`, `/profile/v2`, `/profile/upcoming-workouts`, `/social/v2/friends/upcoming-workouts`, `/group-exercises/upcoming-workouts`, `/v3/group-exercises/upcoming-workouts`, `/v3/group-exercises/upcoming`, `/boot-camp/sessions/upcoming-workouts` | 500: the route exists, but the parameters are wrong |
 | `/group-exercises/participation` (GET, no parameters) | 500 |
 | `/v2/{anything}/upcoming-workouts` at the API root, and the other prefixes | 404 |
+
+Other live endpoints seen incidentally in the S10 capture (paths and purpose only; not
+used by this app): `GET /my/account`, `GET /profile/{externalId}/activity-averages`,
+`GET /profile/{externalId}/weekly-activities-total?interval=5y`,
+`GET /profile/{externalId}/streak`, `GET /profile/{externalId}/trophy-case`,
+`GET /challenges/v2/available`, `GET /discover/content`, `GET /eventlog/overview`,
+`GET /upsell`, `POST /braze-auth/token`,
+`PUT /push-notifications/v2/device/enable-notifications?deviceId=…`. Note these profile
+stats paths use the **numeric `externalId`**, whereas `completed-activities` uses the
+**login member id** (see *Workout history*).
 
 ### Unrelated or legacy hosts
 
@@ -330,7 +428,12 @@ Still open:
 5. How PT sessions, boot camps and self-planned workouts appear (only `upcoming-group-exercise` was seen).
 6. The meaning of `followingBookings`, and how promotion from the waiting list and position changes show up between polls.
 7. Whether other markets (Norway, Denmark, Finland) use the same path. Only one Swedish account was checked; the path carries no market code.
-8. The literal REST path and request shape for the workout-history and class-search-by-day features (see those sections above). `scripts/sats-probe.js` tries candidates for both; none had been confirmed live as of this writing.
+8. Whether a *past* club schedule is reachable at all. The class-search endpoint
+   (`/booking/v3/gx/search`) is forward-only (S10); only classes the member personally
+   attended are retrievable for past dates, via `completed-activities` (S10). A
+   club-wide past schedule may simply not be exposed to members.
+9. Pagination bounds and total retention of `completed-activities` (how far back it
+   goes), and whether `trackedMetrics` is always present or only with a paired wearable.
 
 ## How to verify (for whoever runs the app with a real account)
 
