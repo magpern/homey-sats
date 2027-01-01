@@ -1,0 +1,5 @@
+# Dev-only tooling: exploratory research scripts, never part of the published app.
+scripts/
+captures/
+docs/
+.claude/
