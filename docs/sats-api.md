@@ -25,6 +25,7 @@ Research date: 2026-11-27. Live verification: 2026-11-27 (one Swedish member acc
 | S6 | Open-source clients on GitHub: `lindmik/sats-api` (2016), `lindmik/android-sats-api` (2017), `eripe970/sats-auto-booking` (2014, empty) | Only a legacy, unauthenticated class-schedule API, now gone |
 | S7 | This Homey app run live with the account holder's own login (2026-11-27): the one-off diagnostics sweep (`SatsClient.diagnose()`, about 100 GETs) and the bookings poll. Response metadata and the sweep now require an explicit development opt-in | Login, token scope and claim names, the real bookings path and response shape, waiting-list state and position |
 | S8 | SATS Android app `com.healthfitnessnordic.gxbooking`, version 2026.12.16 (build 5265). The APK was pulled directly with `adb pull` from the base.apk of a real, legitimately-installed copy on a user's own phone, then decompiled with `jadx` (Kotlin/Java sources + resources). The app was never run; only static source, string and manifest inspection | Booking-restriction/no-show DTOs, booking-rule display model, check-in routes, Android App Functions metadata. Superseded S4's version and closed several of its open questions about the restriction/limit machinery specifically (see *Active-bookings limit and proximity override*) |
+| S9 | Further static inspection of the S8 decompile, this time of the "completed workouts" and "group-exercise search" feature classes and DTOs (none of these were exercised against the live API) | Workout-history DTOs and routes (past attended classes), and the class-search-by-day DTOs/filters used when booking a class for a chosen club and date — see *Workout history* and *Class search by day and club* below |
 
 ## Authentication
 
@@ -243,6 +244,59 @@ The live bookings response has **no** centre coordinates or address, only `club.
 
 When there are no coordinates, the app geocodes the centre with OpenStreetMap Nominatim (`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=...`). It sends the street address if known, otherwise "name, city, country". It identifies itself with a `User-Agent`, makes at most 1 request per second, and caches each centre (misses for 7 days). Geocoded city/country only fill gaps; API values always win. Users can turn geocoding off per device. The Homey's own location is never sent anywhere.
 
+### Workout history (past attended classes)
+
+A member asked whether there's an API to fetch a *historical* schedule — past
+classes, not just the upcoming ones `getUpcomingWorkouts()` already covers.
+From app (S9), yes: there's a distinct "completed workouts" feature, separate
+from bookings, that looks built for a social activity feed but would still
+page back through the member's own attendance history:
+
+- Routes (`com.sats.features.completedworkouts.api.CompletedWorkoutRoutes`):
+  `WorkoutHistory { memberId }`, `CompletedWorkout { workout-id }`,
+  `Comments { workout-id }`, `Reactions { workout-id }`, `FriendsJoined { workout-id }`.
+- Response shape (`com.sats.data.workouts.history.network.dtos`):
+  - `WorkoutHistoryPageDto { items: List<CompletedWorkoutDto>, currentPage: Int }` — paginated.
+  - `CompletedWorkoutDto { contents: List<CompletedWorkoutContentDto> }`.
+  - `CompletedWorkoutContentDto { id, type, title, location, zonedStartDateTime, attendees, mainImageUrl }`
+    — a real past class with its date/time, name, centre and who else attended.
+- A deep-link string confirms the feature's URL-ish name: `sats://completed-workouts/{workoutId}`.
+- Related: `com.sats.features.myactivity.api.MyActivityRoutes` (`MyActivity`,
+  `MyStatistics`, `ChangeStreakGoal`) is probably aggregated stats/streaks built
+  on top of this.
+
+**Not found:** the literal REST path (e.g. `/completed-workouts?memberId=...`).
+Unlike `upcoming-workouts`, these route classes didn't yield a plain
+concatenated URL string, so the exact path and query/body shape are
+**unverified**. `scripts/sats-probe.js history` tries several plausible
+candidates against the live API with a real token and reports what each
+returns; see its header comment for the list.
+
+### Class search by day and club
+
+The same member also asked for a way to read a club's *public* class schedule
+for a specific day (e.g. SATS Alvik on 2026-12-25) — the search members use
+when booking, not their own bookings. From app (S9):
+
+- `com.sats.data.booking.gx.search.remote.dtos.SearchRequestForDayDto { filters, day, pagination }`
+  — the request body for a day search. `pagination` is
+  `PaginationRequestDto { page, pageSize }`.
+- `filters` is shaped like `FilterSelection.SimpleFilterSelection { clubIds, classIds, categoryIds, instructorIds, timeOfDayIds, durationIds, intensityIds, isChildCareOpen, suitableForBeginners }`
+  (the wire DTO `FilterSelectionDto`/`SelectedFilterSelectionDto` use the same
+  fields, singular names, e.g. `clubs` not `clubIds`) — every list can be empty
+  to mean "no filter", so a specific club can be selected either by id
+  (`ClubFilterDto { id, displayName, isFavorite }`, discovered from a separate,
+  not-yet-found "filters" endpoint) or just left empty and filtered by name
+  client-side from the result.
+- Response: `GxSearchResultsForDayDto { results: List<GxSearchResultDto>, pagination }`,
+  where `GxSearchResultDto { id, name, startTime, durationInMinutes, clubName, instructorName, bookingInfo, label, friendBookings }`
+  — conveniently, `clubName` is a plain string on every result, so "classes at
+  Alvik" doesn't require resolving a club id first.
+
+**Not found:** the literal REST path either (the known base `/v2/group-exercise-search`,
+from S4, is the best guess, but the exact path/suffix for a by-day POST is
+**unverified**). `scripts/sats-probe.js schedule` tries several candidates.
+
 ### Other paths seen in the app (S4, not used)
 
 These are all relative to the base URL above and all **from app**: `/profile`, `/v3/group-exercises`, `/booking/v3/gx`, `/group-exercises/participation`, `/v2/group-exercise-types`, `/booking-restrictions`, `/boot-camp/sessions`, `/personal-training`, `/activities`, `/social/v2/friends`.
@@ -276,6 +330,7 @@ Still open:
 5. How PT sessions, boot camps and self-planned workouts appear (only `upcoming-group-exercise` was seen).
 6. The meaning of `followingBookings`, and how promotion from the waiting list and position changes show up between polls.
 7. Whether other markets (Norway, Denmark, Finland) use the same path. Only one Swedish account was checked; the path carries no market code.
+8. The literal REST path and request shape for the workout-history and class-search-by-day features (see those sections above). `scripts/sats-probe.js` tries candidates for both; none had been confirmed live as of this writing.
 
 ## How to verify (for whoever runs the app with a real account)
 
@@ -283,6 +338,25 @@ Still open:
 2. Run it in development mode with `homey app run` and watch the log. Normal operation reports counts, HTTP status codes, error codes and booking-state counts, never the password, tokens or response bodies.
 3. The device shows the state: the next class on the tile, a warning with the last error (e.g. *endpoint not found* plus HTTP status), or *unavailable* when the session expired. If the bookings path stops working, normal operation backs off without probing unrelated endpoints.
 4. If you capture traffic from your own phone to investigate an API change, save captures under `captures/`. That folder is in `.gitignore`. Redact before sharing anything: captures contain your tokens and personal data. Never commit them.
+
+### Tooling: endpoint probes (not part of the Homey app)
+
+`scripts/sats-probe.js` is a standalone CLI (see `.homeyignore`, it's never
+bundled into the published app) that logs in exactly like the app does and
+probes the two unverified features above:
+
+```bash
+node scripts/sats-probe.js history  --since 2026-12-25
+node scripts/sats-probe.js schedule --date 2026-12-25 --club Alvik
+```
+
+It prompts for your SATS member id/e-mail and password (hidden input; set
+`SATS_USERNAME`/`SATS_PASSWORD` in your own shell to skip the prompt). Your
+password is only held in memory for the login call. A successful response is
+saved once under `captures/` (git- and Homey-ignored) for inspection — never
+share that file, it contains your access token and personal data. If every
+candidate path 404s, the real path is still unknown; capture real traffic
+from the phone instead (step 4 above).
 
 Please contribute findings (shape, segment, headers) as **redacted** descriptions or invented examples, never as real captured responses.
 
